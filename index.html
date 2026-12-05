@@ -48,7 +48,8 @@
   #list .card.dragging { animation:none; opacity:.88; z-index:6; box-shadow:0 12px 26px rgba(0,0,0,.28); }
   body.editing #list .card { user-select:none; -webkit-user-select:none; }
   body.editing #list .card a { -webkit-user-drag:none; }
-  #list .card.grabbed { animation:none; z-index:7; outline:3px solid var(--text); outline-offset:2px; box-shadow:0 16px 32px rgba(0,0,0,.35); opacity:.95; }
+  #list .card.grabbed { animation:none; z-index:7; outline:3px solid var(--text); outline-offset:2px; box-shadow:0 16px 32px rgba(0,0,0,.35); opacity:.95; will-change:transform; transition:none; }
+  #list .card.drop-target { outline:3px dashed var(--pink); outline-offset:3px; }
   body.editing #list .card:nth-child(2n) { animation-delay:.14s; }
   .del-x { position:absolute; top:-7px; left:-4px; width:26px; height:26px; border-radius:99px; border:2px solid var(--bg); background:#3f3f46; color:#fff; font-size:15px; line-height:1; cursor:pointer; display:none; z-index:2; padding:0; }
   body.editing .del-x { display:block; }
@@ -222,6 +223,21 @@ function render(){
           card.classList.add("grabbed", "dragging");
           card.style.transform = "scale(1.06)";
           if (navigator.vibrate) navigator.vibrate(30);
+          const onWinMove = ev => {
+            if (!drag || !drag.grabbed) return;
+            card.style.transform = "translate(" + (ev.clientX - drag.x) + "px," + (ev.clientY - drag.y) + "px) scale(1.06)";
+            const el = document.elementFromPoint(ev.clientX, ev.clientY);
+            const t = el && el.closest ? el.closest("[data-card]") : null;
+            document.querySelectorAll("[data-card].drop-target").forEach(c => { if (c !== t) c.classList.remove("drop-target"); });
+            if (t && t !== card) t.classList.add("drop-target");
+          };
+          const onWinUp = () => {
+            window.removeEventListener("pointermove", onWinMove);
+            document.querySelectorAll("[data-card].drop-target").forEach(c => c.classList.remove("drop-target"));
+          };
+          window.addEventListener("pointermove", onWinMove);
+          window.addEventListener("pointerup", onWinUp, { once: true });
+          window.addEventListener("pointercancel", onWinUp, { once: true });
         }, 450);
       } else {
         timer = setTimeout(() => { longPressed = true; enterEditMode(); }, 550);
