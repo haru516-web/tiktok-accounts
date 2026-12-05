@@ -25,6 +25,9 @@
   .err-note { color:var(--danger); font-size:13px; margin-top:6px; line-height:1.6; }
   .search { width:100%; margin:16px 0 10px; background:var(--surface); border:1px solid var(--border); border-radius:10px; color:var(--text); padding:11px; font-size:16px; }
   .chips { display:flex; flex-wrap:wrap; gap:7px; margin-bottom:16px; }
+  #filter-chips { flex-wrap:nowrap; overflow-x:auto; -webkit-overflow-scrolling:touch; scrollbar-width:none; padding-bottom:4px; margin-bottom:12px; }
+  #filter-chips::-webkit-scrollbar { display:none; }
+  #filter-chips .chip { flex:none; white-space:nowrap; }
   .chip { border:1px solid var(--border); background:var(--surface); color:var(--dim); border-radius:999px; padding:6px 13px; font-size:13px; cursor:pointer; }
   .chip.on { background:var(--accent); color:var(--accent-text); border-color:var(--accent); font-weight:600; }
   .card { background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:14px 16px; margin-bottom:12px; }
