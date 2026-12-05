@@ -32,6 +32,12 @@
   .chip.on { background:var(--accent); color:var(--accent-text); border-color:var(--accent); font-weight:600; }
   .card { background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:14px 16px; margin-bottom:12px; }
   #list { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  @media (min-width:560px) { #list { grid-template-columns:repeat(3,1fr); } }
+  @media (min-width:900px) {
+    main { max-width:1120px; }
+    #list { grid-template-columns:repeat(auto-fill,minmax(168px,1fr)); gap:12px; }
+    #list .a-memo { -webkit-line-clamp:5; }
+  }
   #list .card { margin-bottom:0; padding:10px 11px; aspect-ratio:1/1.08; overflow:hidden; position:relative; cursor:pointer; display:flex; flex-direction:column; }
   #list .a-name { font-size:14px; line-height:1.35; }
   #list .a-user { font-size:12px; }
