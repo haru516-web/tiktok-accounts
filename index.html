@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>TikTokアカウント管理</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="TikTok管理">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#121212">
+<link rel="manifest" href="manifest.webmanifest">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root { color-scheme: light dark; --bg:#f7f7f8; --surface:#fff; --text:#161823; --dim:#6b6f7a; --border:#e4e4e7; --accent:#161823; --accent-text:#fff; --pink:#fe2c55; --cyan:#25f4ee; --danger:#dc2626; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#121212; --surface:#1e1e22; --text:#f1f1f3; --dim:#9a9aa3; --border:#333338; --accent:#f1f1f3; --accent-text:#161823; } }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { margin:0; font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif; background:var(--bg); color:var(--text); }
+  main { padding:20px 16px 56px; max-width:720px; margin:0 auto; }
+  h1 { font-size:24px; margin:0 0 4px; }
+  .sub { color:var(--dim); font-size:14px; }
+  .sync { font-size:12px; color:var(--dim); margin-top:6px; display:flex; align-items:center; gap:6px; }
+  .sync .dot { width:8px; height:8px; border-radius:99px; background:#9ca3af; }
+  .sync.ok .dot { background:#22c55e; } .sync.err .dot { background:var(--danger); } .sync.busy .dot { background:#eab308; }
+  .err-note { color:var(--danger); font-size:13px; margin-top:6px; line-height:1.6; }
+  .search { width:100%; margin:16px 0 10px; background:var(--surface); border:1px solid var(--border); border-radius:10px; color:var(--text); padding:11px; font-size:16px; }
+  .chips { display:flex; flex-wrap:wrap; gap:7px; margin-bottom:16px; }
+  .chip { border:1px solid var(--border); background:var(--surface); color:var(--dim); border-radius:999px; padding:6px 13px; font-size:13px; cursor:pointer; }
+  .chip.on { background:var(--accent); color:var(--accent-text); border-color:var(--accent); font-weight:600; }
+  .card { background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:14px 16px; margin-bottom:12px; }
+  .a-name { font-size:17px; font-weight:700; word-break:break-word; }
+  .a-user { color:var(--dim); font-size:14px; margin-top:2px; }
+  .a-user a { color:inherit; }
+  .cat-badge { display:inline-block; background:var(--pink); color:#fff; font-size:11px; font-weight:700; border-radius:6px; padding:2px 8px; margin-left:8px; vertical-align:2px; }
+  .a-memo { font-size:14px; white-space:pre-wrap; word-break:break-word; line-height:1.6; margin-top:8px; }
+  .row-btns { display:flex; gap:8px; margin-top:10px; }
+  .mini { background:none; border:1px solid var(--border); color:var(--dim); border-radius:8px; font-size:13px; padding:6px 12px; cursor:pointer; }
+  .mini.danger { color:var(--danger); }
+  .add-btn { width:100%; background:var(--accent); color:var(--accent-text); border:none; border-radius:12px; padding:13px; font-size:15px; font-weight:700; cursor:pointer; margin:6px 0 18px; }
+  form.card label { display:block; font-size:12px; color:var(--dim); margin:12px 0 6px; }
+  form.card label:first-child { margin-top:0; }
+  form.card input, form.card select, form.card textarea { width:100%; background:var(--bg); border:1px solid var(--border); border-radius:10px; color:var(--text); padding:10px; font-size:16px; font-family:inherit; }
+  form.card textarea { min-height:76px; }
+  .submit { width:100%; margin-top:14px; background:var(--pink); color:#fff; border:none; border-radius:10px; padding:11px; font-size:15px; font-weight:700; cursor:pointer; }
+  .cancel { width:100%; margin-top:8px; background:transparent; border:1px solid var(--border); color:var(--dim); border-radius:10px; padding:10px; font-size:14px; cursor:pointer; }
+  .sec-title { font-size:16px; font-weight:700; margin:22px 0 10px; }
+  .cat-add { display:flex; gap:8px; }
+  .cat-add input { flex:1; background:var(--surface); border:1px solid var(--border); border-radius:10px; color:var(--text); padding:10px; font-size:16px; }
+  .cat-add button { background:var(--accent); color:var(--accent-text); border:none; border-radius:10px; padding:10px 16px; font-size:14px; font-weight:700; cursor:pointer; }
+  .empty { color:var(--dim); font-size:14px; padding:18px 4px; }
+  .error { color:var(--danger); font-size:13px; margin-top:8px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>TikTokアカウント管理</h1>
+  <div class="sub" id="summary">読み込み中…</div>
+  <div class="sync" id="sync"><span class="dot"></span><span id="sync-text">接続中…</span></div>
+  <div class="err-note" id="err-note" style="display:none"></div>
+
+  <input class="search" id="search" type="search" placeholder="名前・ユーザ名・カテゴリ・メモで検索">
+  <div class="chips" id="filter-chips"></div>
+
+  <div id="list"></div>
+  <button class="add-btn" id="add-open">＋ アカウントを追加</button>
+  <div id="form-slot"></div>
+
+  <div class="sec-title">カテゴリ</div>
+  <div class="chips" id="cat-list" style="margin-bottom:10px"></div>
+  <div class="cat-add">
+    <input id="new-cat" type="text" placeholder="新しいカテゴリ名">
+    <button id="cat-add-btn">追加</button>
+  </div>
+  <div class="error" id="cat-error"></div>
+</main>
+<script>
+const SUPABASE_URL = "https://qhafoblkcwrfrdtcvuhh.supabase.co";
+const SUPABASE_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFoYWZvYmxrY3dyZnJkdGN2dWhoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYzNzIzOTgsImV4cCI6MjExMTk0ODM5OH0.mv5S8u1N1pfAoq_-q-yurRT7S96HhrHj4XYzJzN_NN8";
+const DEFAULT_CATEGORIES = ["モビー","にゃっコレ","もび道","潮環占い","オシポンテ"];
+const SEED_ACCOUNTS = [
+  { name:"モビー", username:"mobbyofficial", category:"モビー", memo:"公式。bio「モビー、アプリ出す／もび道／にゃっコレ／モビー診断は下のリンクから！」＋ mobby.online。フォロワー1,537、動画89件以上（2026-11-08確認）。パスワード再設定は保留中。" },
+  { name:"ゆん -モビー診断-", username:"yun_daijoubu", category:"モビー", memo:"非公式。当面の運用対象として使ってきたアカウント。フォロワー11.5K、いいね481.1K、動画53件以上、モビー診断系が中心（2026-11-09確認）。" },
+  { name:"診断小僧", username:"userxcamv9lngq", category:"モビー", memo:"非公式。フォロワー27、動画19件、モビー診断系中心（2026-11-09確認）。ログインは未実施のまま保留。" }
+];
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
+let categories = [], accounts = [], filter = "", query = "", editingId = null, adding = false, confirmDeleteId = null, tablesReady = true;
+
+const $ = id => document.getElementById(id);
+function esc(s){ return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function setSync(cls, text){ $("sync").className = "sync " + cls; $("sync-text").textContent = text; }
+
+async function load(){
+  setSync("busy","Supabase接続中…");
+  const [c, a] = await Promise.all([
+    sb.from("tiktok_categories").select("*").order("sort_order").order("id"),
+    sb.from("tiktok_accounts").select("*").order("sort_order").order("id")
+  ]);
+  if (c.error || a.error) {
+    tablesReady = false;
+    setSync("err","Supabaseテーブル未作成（SQL実行待ち）");
+    $("err-note").style.display = "block";
+    $("err-note").textContent = "テーブルがまだ無いので同期できません。SQL実行後に自動で繋がります。それまではこの端末内だけに保存します。";
+    categories = JSON.parse(localStorage.getItem("ttCats") || "null") || [...DEFAULT_CATEGORIES];
+    accounts = JSON.parse(localStorage.getItem("ttAccounts") || "null") || SEED_ACCOUNTS.map((x,i)=>({id:"local-"+i, ...x}));
+    saveLocal(); render(); return;
+  }
+  tablesReady = true;
+  setSync("ok","Supabase同期済み");
+  categories = c.data.map(r => r.name);
+  accounts = a.data;
+  if (categories.length === 0) {
+    await sb.from("tiktok_categories").insert(DEFAULT_CATEGORIES.map((name,i)=>({name, sort_order:i})));
+    const r = await sb.from("tiktok_categories").select("*").order("sort_order").order("id");
+    categories = r.data.map(x => x.name);
+  }
+  if (accounts.length === 0 && !localStorage.getItem("ttSeeded")) {
+    await sb.from("tiktok_accounts").insert(SEED_ACCOUNTS.map((x,i)=>({...x, sort_order:i})));
+    localStorage.setItem("ttSeeded","1");
+    const r = await sb.from("tiktok_accounts").select("*").order("sort_order").order("id");
+    accounts = r.data;
+  }
+  render();
+}
+function saveLocal(){ localStorage.setItem("ttCats", JSON.stringify(categories)); localStorage.setItem("ttAccounts", JSON.stringify(accounts)); }
+
+function render(){
+  $("summary").textContent = "アカウント " + accounts.length + "件 ／ カテゴリ " + categories.length + "件";
+  const chips = ['<button class="chip'+(filter===""?' on':'')+'" data-f="">すべて</button>']
+    .concat(categories.map(cat => '<button class="chip'+(filter===cat?' on':'')+'" data-f="'+esc(cat)+'">'+esc(cat)+'</button>'));
+  $("filter-chips").innerHTML = chips.join("");
+  document.querySelectorAll("#filter-chips .chip").forEach(b => b.onclick = () => { filter = b.dataset.f; render(); });
+  $("cat-list").innerHTML = categories.map(cat => '<span class="chip on" style="cursor:default">'+esc(cat)+'</span>').join("") || '<span class="empty">カテゴリなし</span>';
+
+  const q = query.trim().toLowerCase();
+  const shown = accounts.filter(a =>
+    (filter === "" || a.category === filter) &&
+    (q === "" || [a.name, a.username, a.category, a.memo].join(" ").toLowerCase().includes(q))
+  );
+  $("list").innerHTML = shown.length === 0 ? '<div class="empty">該当するアカウントがありません</div>' : shown.map(a => {
+    const user = String(a.username||"").replace(/^@+/,"");
+    let html = '<div class="card"><div class="a-name">'+esc(a.name);
+    if (a.category) html += '<span class="cat-badge">'+esc(a.category)+'</span>';
+    html += '</div><div class="a-user"><a href="https://www.tiktok.com/@'+esc(user)+'" target="_blank" rel="noopener">@'+esc(user)+'</a></div>';
+    if (a.memo) html += '<div class="a-memo">'+esc(a.memo)+'</div>';
+    if (confirmDeleteId === a.id) {
+      html += '<div class="row-btns"><button class="mini danger" data-del-yes="'+a.id+'">本当に削除</button><button class="mini" data-del-no="1">キャンセル</button></div>';
+    } else {
+      html += '<div class="row-btns"><button class="mini" data-edit="'+a.id+'">編集</button><button class="mini" data-del="'+a.id+'">削除</button></div>';
+    }
+    return html + '</div>';
+  }).join("");
+  document.querySelectorAll("[data-edit]").forEach(b => b.onclick = () => { editingId = isNaN(+b.dataset.edit) ? b.dataset.edit : +b.dataset.edit; adding = false; renderForm(); });
+  document.querySelectorAll("[data-del]").forEach(b => b.onclick = () => { confirmDeleteId = isNaN(+b.dataset.del) ? b.dataset.del : +b.dataset.del; render(); });
+  document.querySelectorAll("[data-del-no]").forEach(b => b.onclick = () => { confirmDeleteId = null; render(); });
+  document.querySelectorAll("[data-del-yes]").forEach(b => b.onclick = async () => { await deleteAccount(confirmDeleteId); confirmDeleteId = null; });
+  renderForm();
+}
+function renderForm(){
+  const slot = $("form-slot");
+  const target = adding ? null : accounts.find(a => a.id === editingId);
+  if (!adding && !target) { slot.innerHTML = ""; return; }
+  const a = target || { name:"", username:"", category: categories[0] || "", memo:"" };
+  const opts = categories.map(cat => '<option value="'+esc(cat)+'"'+(a.category===cat?" selected":"")+'>'+esc(cat)+'</option>').join("");
+  slot.innerHTML = '<form class="card" id="a-form">'
+    + '<label>名前</label><input name="name" required maxlength="100" value="'+esc(a.name)+'">'
+    + '<label>ユーザ名（@なしでも可）</label><input name="username" required maxlength="30" value="'+esc(String(a.username||"").replace(/^@+/,""))+'">'
+    + '<label>カテゴリ</label><select name="category">'+opts+'</select>'
+    + '<label>メモ</label><textarea name="memo" maxlength="2000">'+esc(a.memo)+'</textarea>'
+    + '<button class="submit" type="submit">'+(target ? "保存する" : "追加する")+'</button>'
+    + '<button class="cancel" type="button" id="f-cancel">キャンセル</button>'
+    + '<div class="error" id="f-error"></div></form>';
+  $("f-cancel").onclick = () => { adding = false; editingId = null; renderForm(); };
+  $("a-form").onsubmit = async ev => {
+    ev.preventDefault();
+    const fd = new FormData(ev.target);
+    const payload = { name: fd.get("name").trim(), username: String(fd.get("username")).trim().replace(/^@+/,""), category: fd.get("category") || "", memo: fd.get("memo").trim() };
+    if (!payload.name || !payload.username) { $("f-error").textContent = "名前とユーザ名は必須です"; return; }
+    if (tablesReady) {
+      const r = target ? await sb.from("tiktok_accounts").update({...payload, updated_at: new Date().toISOString()}).eq("id", target.id)
+                       : await sb.from("tiktok_accounts").insert({...payload, sort_order: accounts.length});
+      if (r.error) { $("f-error").textContent = "保存に失敗しました: " + r.error.message; return; }
+      adding = false; editingId = null; await load();
+    } else {
+      if (target) Object.assign(target, payload); else accounts.push({ id: "local-" + Date.now(), ...payload });
+      saveLocal(); adding = false; editingId = null; render();
+    }
+  };
+  slot.scrollIntoView({ behavior:"smooth", block:"nearest" });
+}
+async function deleteAccount(id){
+  if (tablesReady) {
+    const r = await sb.from("tiktok_accounts").delete().eq("id", id);
+    if (r.error) { alert("削除に失敗しました: " + r.error.message); return; }
+    await load();
+  } else {
+    accounts = accounts.filter(a => a.id !== id); saveLocal(); render();
+  }
+}
+$("add-open").onclick = () => { adding = true; editingId = null; renderForm(); };
+$("search").oninput = e => { query = e.target.value; render(); };
+$("cat-add-btn").onclick = async () => {
+  const name = $("new-cat").value.trim();
+  $("cat-error").textContent = "";
+  if (!name) return;
+  if (categories.includes(name)) { $("cat-error").textContent = "そのカテゴリは既にあります"; return; }
+  if (tablesReady) {
+    const r = await sb.from("tiktok_categories").insert({ name, sort_order: categories.length });
+    if (r.error) { $("cat-error").textContent = "追加に失敗しました: " + r.error.message; return; }
+    $("new-cat").value = ""; await load();
+  } else {
+    categories.push(name); saveLocal(); $("new-cat").value = ""; render();
+  }
+};
+load();
+</script>
+</body>
+</html>
