@@ -31,6 +31,22 @@
   .chip { border:1px solid var(--border); background:var(--surface); color:var(--dim); border-radius:999px; padding:6px 13px; font-size:13px; cursor:pointer; }
   .chip.on { background:var(--accent); color:var(--accent-text); border-color:var(--accent); font-weight:600; }
   .card { background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:14px 16px; margin-bottom:12px; }
+  #list { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  #list .card { margin-bottom:0; padding:10px 11px; aspect-ratio:1/1.08; overflow:hidden; position:relative; cursor:pointer; display:flex; flex-direction:column; }
+  #list .a-name { font-size:14px; line-height:1.35; }
+  #list .a-user { font-size:12px; }
+  #list .a-memo { font-size:12px; line-height:1.5; margin-top:6px; display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; overflow:hidden; }
+  #list .cat-badge, #list .muse-badge { margin-left:0; margin-right:4px; margin-top:4px; }
+  @keyframes jiggle { 0% { transform:rotate(-1.1deg); } 50% { transform:rotate(1.1deg); } 100% { transform:rotate(-0.7deg); } }
+  body.editing #list .card { animation:jiggle .28s ease-in-out infinite alternate; }
+  body.editing #list .card:nth-child(2n) { animation-delay:.14s; }
+  .del-x { position:absolute; top:-7px; left:-4px; width:26px; height:26px; border-radius:99px; border:2px solid var(--bg); background:#3f3f46; color:#fff; font-size:15px; line-height:1; cursor:pointer; display:none; z-index:2; padding:0; }
+  body.editing .del-x { display:block; }
+  .del-x.confirm { width:auto; border-radius:99px; padding:0 10px; background:var(--danger); font-size:12px; font-weight:700; height:26px; }
+  #edit-bar { display:none; background:var(--accent); color:var(--accent-text); border-radius:10px; padding:10px 14px; font-size:14px; margin-bottom:12px; align-items:center; gap:10px; }
+  body.editing #edit-bar { display:flex; }
+  #edit-bar span { flex:1; }
+  #edit-done { background:var(--pink); color:#fff; border:none; border-radius:8px; padding:7px 16px; font-size:14px; font-weight:700; cursor:pointer; }
   .a-name { font-size:17px; font-weight:700; word-break:break-word; }
   .a-user { color:var(--dim); font-size:14px; margin-top:2px; }
   .a-user a { color:inherit; }
@@ -68,6 +84,7 @@
   <div class="chips" id="filter-chips"></div>
   <div class="chips"><button class="chip" id="linked-only">Muse連携済みのみ表示</button></div>
 
+  <div id="edit-bar"><span>編集モード中（タップで編集、×で削除）</span><button id="edit-done">完了</button></div>
   <div id="list"></div>
   <button class="add-btn" id="add-open">＋ アカウントを追加</button>
   <div id="form-slot"></div>
@@ -153,25 +170,37 @@ function render(){
     (!linkedOnly || a.muse_linked) &&
     (q === "" || [a.name, a.username, a.category, a.memo].join(" ").toLowerCase().includes(q))
   );
-  $("list").innerHTML = shown.length === 0 ? '<div class="empty">該当するアカウントがありません</div>' : shown.map(a => {
+  $("list").innerHTML = shown.length === 0 ? '<div class="empty" style="grid-column:1/-1">該当するアカウントがありません</div>' : shown.map(a => {
     const user = String(a.username||"").replace(/^@+/,"");
     const col = colorFor(a.category);
-    let html = '<div class="card" style="border-left:6px solid '+col+';background:linear-gradient(90deg,'+col+'14, var(--surface) 55%)"><div class="a-name">'+esc(a.name);
+    let html = '<div class="card" data-card="'+a.id+'" style="border-top:5px solid '+col+';background:linear-gradient(180deg,'+col+'14, var(--surface) 55%)">';
+    if (confirmDeleteId === a.id || String(confirmDeleteId) === String(a.id)) {
+      html += '<button class="del-x confirm" data-del-yes="'+a.id+'">削除する？</button>';
+    } else {
+      html += '<button class="del-x" data-del="'+a.id+'" aria-label="削除">×</button>';
+    }
+    html += '<div class="a-name">'+esc(a.name)+'</div><div class="a-user"><a href="https://www.tiktok.com/@'+esc(user)+'" target="_blank" rel="noopener">@'+esc(user)+'</a></div><div>';
     if (a.category) html += '<span class="cat-badge" style="background:'+col+'">'+esc(a.category)+'</span>';
     html += a.muse_linked ? '<span class="muse-badge on">Muse連携済み</span>' : '<span class="muse-badge off">未連携</span>';
-    html += '</div><div class="a-user"><a href="https://www.tiktok.com/@'+esc(user)+'" target="_blank" rel="noopener">@'+esc(user)+'</a></div>';
+    html += '</div>';
     if (a.memo) html += '<div class="a-memo">'+esc(a.memo)+'</div>';
-    if (confirmDeleteId === a.id) {
-      html += '<div class="row-btns"><button class="mini danger" data-del-yes="'+a.id+'">本当に削除</button><button class="mini" data-del-no="1">キャンセル</button></div>';
-    } else {
-      html += '<div class="row-btns"><button class="mini" data-edit="'+a.id+'">編集</button><button class="mini" data-del="'+a.id+'">削除</button></div>';
-    }
     return html + '</div>';
   }).join("");
-  document.querySelectorAll("[data-edit]").forEach(b => b.onclick = () => { editingId = isNaN(+b.dataset.edit) ? b.dataset.edit : +b.dataset.edit; adding = false; renderForm(); });
-  document.querySelectorAll("[data-del]").forEach(b => b.onclick = () => { confirmDeleteId = isNaN(+b.dataset.del) ? b.dataset.del : +b.dataset.del; render(); });
-  document.querySelectorAll("[data-del-no]").forEach(b => b.onclick = () => { confirmDeleteId = null; render(); });
-  document.querySelectorAll("[data-del-yes]").forEach(b => b.onclick = async () => { await deleteAccount(confirmDeleteId); confirmDeleteId = null; });
+  document.querySelectorAll("[data-del]").forEach(b => b.onclick = ev => { ev.stopPropagation(); confirmDeleteId = isNaN(+b.dataset.del) ? b.dataset.del : +b.dataset.del; render(); });
+  document.querySelectorAll("[data-del-yes]").forEach(b => b.onclick = async ev => { ev.stopPropagation(); const id = isNaN(+b.dataset.delYes) ? b.dataset.delYes : +b.dataset.delYes; confirmDeleteId = null; await deleteAccount(id); });
+  document.querySelectorAll("[data-card]").forEach(card => {
+    const id = isNaN(+card.dataset.card) ? card.dataset.card : +card.dataset.card;
+    let timer = null, longPressed = false;
+    card.addEventListener("pointerdown", () => { longPressed = false; timer = setTimeout(() => { longPressed = true; enterEditMode(); }, 550); });
+    ["pointerup","pointerleave","pointercancel"].forEach(evName => card.addEventListener(evName, () => { if (timer) clearTimeout(timer); }));
+    card.addEventListener("click", () => {
+      if (longPressed) { longPressed = false; return; }
+      editingId = id; adding = false; renderForm();
+    });
+    card.addEventListener("contextmenu", e => e.preventDefault());
+    const link = card.querySelector(".a-user a");
+    if (link) link.addEventListener("click", e => e.stopPropagation());
+  });
   renderForm();
 }
 function renderForm(){
@@ -207,6 +236,9 @@ function renderForm(){
   };
   slot.scrollIntoView({ behavior:"smooth", block:"nearest" });
 }
+function enterEditMode(){ document.body.classList.add("editing"); if (navigator.vibrate) navigator.vibrate(30); }
+function exitEditMode(){ document.body.classList.remove("editing"); confirmDeleteId = null; render(); }
+$("edit-done").onclick = () => exitEditMode();
 async function deleteAccount(id){
   if (tablesReady) {
     const r = await sb.from("tiktok_accounts").delete().eq("id", id);
