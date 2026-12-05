@@ -44,7 +44,8 @@
   #list .a-memo { font-size:12px; line-height:1.5; margin-top:6px; display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; overflow:hidden; }
   #list .cat-badge, #list .muse-badge { margin-left:0; margin-right:4px; margin-top:4px; }
   @keyframes jiggle { 0% { transform:rotate(-1.1deg); } 50% { transform:rotate(1.1deg); } 100% { transform:rotate(-0.7deg); } }
-  body.editing #list .card { animation:jiggle .28s ease-in-out infinite alternate; }
+  body.editing #list .card { animation:jiggle .28s ease-in-out infinite alternate; touch-action:none; }
+  #list .card.dragging { animation:none; opacity:.88; z-index:6; box-shadow:0 12px 26px rgba(0,0,0,.28); }
   body.editing #list .card:nth-child(2n) { animation-delay:.14s; }
   .del-x { position:absolute; top:-7px; left:-4px; width:26px; height:26px; border-radius:99px; border:2px solid var(--bg); background:#3f3f46; color:#fff; font-size:15px; line-height:1; cursor:pointer; display:none; z-index:2; padding:0; }
   body.editing .del-x { display:block; }
@@ -94,7 +95,7 @@
   <div class="chips" id="filter-chips"></div>
   <div class="chips"><button class="chip" id="linked-only">Muse連携済みのみ表示</button></div>
 
-  <div id="edit-bar"><span>編集モード中（タップで編集、×で削除）</span><button id="edit-done">完了</button></div>
+  <div id="edit-bar"><span>編集モード中（タップで編集、×で削除、ドラッグで入れ替え）</span><button id="edit-done">完了</button></div>
   <div id="list"></div>
   <button class="add-btn" id="add-open">＋ アカウントを追加</button>
   <div id="form-slot"></div>
@@ -118,25 +119,14 @@ const SEED_ACCOUNTS = [
 ];
 const CATEGORY_COLORS = { "モビー":"#fe2c55", "にゃっコレ":"#f59e0b", "もび道":"#0f766e", "潮環占い":"#7c3aed", "オシポンテ":"#2563eb" };
 const FIXED_HUES = { "モビー":348, "にゃっコレ":38, "もび道":175, "潮環占い":262, "オシポンテ":221 };
-function categoryColorMap(){
-  const map = {}, usedHues = [];
-  for (const cat of categories) {
-    if (CATEGORY_COLORS[cat]) { map[cat] = CATEGORY_COLORS[cat]; usedHues.push(FIXED_HUES[cat]); continue; }
-    let h = (categories.indexOf(cat) * 137.508 + 15) % 360, guard = 0;
-    const tooClose = x => usedHues.some(u => { const d = Math.abs(u - x) % 360; return Math.min(d, 360 - d) < 26; });
-    while (tooClose(h) && guard++ < 24) h = (h + 47) % 360;
-    usedHues.push(h);
-    map[cat] = "hsl(" + Math.round(h) + ",70%,42%)";
-  }
-  return map;
-}
+const ADDED_PALETTE = ["#eab308","#84cc16","#22c55e","#d946ef","#ec4899","#10b981","#0ea5e9","#a855f7","#ef4444","#f97316"];
 function colorFor(cat){
   if (!cat) return "#9ca3af";
   if (CATEGORY_COLORS[cat]) return CATEGORY_COLORS[cat];
-  const m = categoryColorMap();
-  if (m[cat]) return m[cat];
-  let h = 0; for (const ch of cat) h = (h * 31 + ch.charCodeAt(0)) % 360;
-  return "hsl(" + h + ",70%,42%)";
+  const idx = categories.indexOf(cat);
+  if (idx < 0) { let h = 0; for (const ch of cat) h = (h * 31 + ch.charCodeAt(0)) % 360; return "hsl(" + h + ",70%,42%)"; }
+  const addedIndex = categories.slice(0, idx + 1).filter(c => !CATEGORY_COLORS[c]).length - 1;
+  return ADDED_PALETTE[Math.max(0, addedIndex) % ADDED_PALETTE.length];
 }
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
 let categories = [], accounts = [], filter = "", query = "", linkedOnly = false, editingId = null, adding = false, confirmDeleteId = null, tablesReady = true;
@@ -215,11 +205,41 @@ function render(){
   document.querySelectorAll("[data-del-yes]").forEach(b => b.onclick = async ev => { ev.stopPropagation(); const id = isNaN(+b.dataset.delYes) ? b.dataset.delYes : +b.dataset.delYes; confirmDeleteId = null; await deleteAccount(id); });
   document.querySelectorAll("[data-card]").forEach(card => {
     const id = isNaN(+card.dataset.card) ? card.dataset.card : +card.dataset.card;
-    let timer = null, longPressed = false;
-    card.addEventListener("pointerdown", () => { longPressed = false; timer = setTimeout(() => { longPressed = true; enterEditMode(); }, 550); });
-    ["pointerup","pointerleave","pointercancel"].forEach(evName => card.addEventListener(evName, () => { if (timer) clearTimeout(timer); }));
+    let timer = null, longPressed = false, drag = null, dragged = false;
+    card.addEventListener("pointerdown", e => {
+      if (e.target.closest(".del-x")) return;
+      longPressed = false; dragged = false;
+      if (document.body.classList.contains("editing")) {
+        drag = { x: e.clientX, y: e.clientY, active: false };
+      } else {
+        timer = setTimeout(() => { longPressed = true; enterEditMode(); }, 550);
+      }
+    });
+    card.addEventListener("pointermove", e => {
+      if (!drag) return;
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      if (!drag.active && Math.hypot(dx, dy) > 9) { drag.active = true; dragged = true; card.classList.add("dragging"); }
+      if (drag.active) card.style.transform = "translate(" + dx + "px," + dy + "px) scale(1.04)";
+    });
+    const endDrag = async e => {
+      if (timer) clearTimeout(timer);
+      if (!drag) return;
+      const wasActive = drag.active; drag = null;
+      card.classList.remove("dragging"); card.style.transform = "";
+      if (wasActive) {
+        const el = document.elementFromPoint(e.clientX, e.clientY);
+        const target = el && el.closest ? el.closest("[data-card]") : null;
+        if (target && target !== card) {
+          const targetId = isNaN(+target.dataset.card) ? target.dataset.card : +target.dataset.card;
+          await swapAccounts(id, targetId);
+        }
+      }
+    };
+    card.addEventListener("pointerup", endDrag);
+    card.addEventListener("pointercancel", endDrag);
+    card.addEventListener("pointerleave", () => { if (timer) clearTimeout(timer); });
     card.addEventListener("click", () => {
-      if (longPressed) { longPressed = false; return; }
+      if (longPressed || dragged) { longPressed = false; dragged = false; return; }
       editingId = id; adding = false; renderForm();
     });
     card.addEventListener("contextmenu", e => e.preventDefault());
@@ -264,6 +284,22 @@ function renderForm(){
 function enterEditMode(){ document.body.classList.add("editing"); if (navigator.vibrate) navigator.vibrate(30); }
 function exitEditMode(){ document.body.classList.remove("editing"); confirmDeleteId = null; render(); }
 $("edit-done").onclick = () => exitEditMode();
+async function swapAccounts(idA, idB){
+  const i = accounts.findIndex(a => String(a.id) === String(idA));
+  const j = accounts.findIndex(a => String(a.id) === String(idB));
+  if (i < 0 || j < 0 || i === j) { render(); return; }
+  const tmp = accounts[i]; accounts[i] = accounts[j]; accounts[j] = tmp;
+  const so = accounts[i].sort_order; accounts[i].sort_order = accounts[j].sort_order; accounts[j].sort_order = so;
+  if (tablesReady) {
+    await Promise.all([
+      sb.from("tiktok_accounts").update({ sort_order: accounts[i].sort_order }).eq("id", accounts[i].id),
+      sb.from("tiktok_accounts").update({ sort_order: accounts[j].sort_order }).eq("id", accounts[j].id)
+    ]);
+    await load();
+  } else {
+    saveLocal(); render();
+  }
+}
 async function deleteAccount(id){
   if (tablesReady) {
     const r = await sb.from("tiktok_accounts").delete().eq("id", id);
