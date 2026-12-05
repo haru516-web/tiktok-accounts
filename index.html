@@ -117,12 +117,26 @@ const SEED_ACCOUNTS = [
   { name:"診断小僧", username:"userxcamv9lngq", category:"モビー", muse_linked:false, memo:"非公式。フォロワー27、動画19件、モビー診断系中心（2026-11-09確認）。ログインは未実施のまま保留。" }
 ];
 const CATEGORY_COLORS = { "モビー":"#fe2c55", "にゃっコレ":"#f59e0b", "もび道":"#0f766e", "潮環占い":"#7c3aed", "オシポンテ":"#2563eb" };
-const COLOR_PALETTE = ["#db2777","#ea580c","#65a30d","#0891b2","#4f46e5","#9333ea","#b45309","#0d9488"];
+const FIXED_HUES = { "モビー":348, "にゃっコレ":38, "もび道":175, "潮環占い":262, "オシポンテ":221 };
+function categoryColorMap(){
+  const map = {}, usedHues = [];
+  for (const cat of categories) {
+    if (CATEGORY_COLORS[cat]) { map[cat] = CATEGORY_COLORS[cat]; usedHues.push(FIXED_HUES[cat]); continue; }
+    let h = (categories.indexOf(cat) * 137.508 + 15) % 360, guard = 0;
+    const tooClose = x => usedHues.some(u => { const d = Math.abs(u - x) % 360; return Math.min(d, 360 - d) < 26; });
+    while (tooClose(h) && guard++ < 24) h = (h + 47) % 360;
+    usedHues.push(h);
+    map[cat] = "hsl(" + Math.round(h) + ",70%,42%)";
+  }
+  return map;
+}
 function colorFor(cat){
   if (!cat) return "#9ca3af";
   if (CATEGORY_COLORS[cat]) return CATEGORY_COLORS[cat];
-  const idx = categories.indexOf(cat);
-  return COLOR_PALETTE[(idx >= 0 ? idx : cat.length) % COLOR_PALETTE.length];
+  const m = categoryColorMap();
+  if (m[cat]) return m[cat];
+  let h = 0; for (const ch of cat) h = (h * 31 + ch.charCodeAt(0)) % 360;
+  return "hsl(" + h + ",70%,42%)";
 }
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
 let categories = [], accounts = [], filter = "", query = "", linkedOnly = false, editingId = null, adding = false, confirmDeleteId = null, tablesReady = true;
@@ -167,11 +181,12 @@ function saveLocal(){ localStorage.setItem("ttCats", JSON.stringify(categories))
 
 function render(){
   $("summary").textContent = "アカウント " + accounts.length + "件 ／ カテゴリ " + categories.length + "件";
+  const dot = cat => '<span style="display:inline-block;width:8px;height:8px;border-radius:99px;background:'+colorFor(cat)+';margin-right:6px;vertical-align:0"></span>';
   const chips = ['<button class="chip'+(filter===""?' on':'')+'" data-f="">すべて</button>']
-    .concat(categories.map(cat => '<button class="chip'+(filter===cat?' on':'')+'" data-f="'+esc(cat)+'">'+esc(cat)+'</button>'));
+    .concat(categories.map(cat => '<button class="chip'+(filter===cat?' on':'')+'" data-f="'+esc(cat)+'">'+dot(cat)+esc(cat)+'</button>'));
   $("filter-chips").innerHTML = chips.join("");
   document.querySelectorAll("#filter-chips .chip").forEach(b => b.onclick = () => { filter = b.dataset.f; render(); });
-  $("cat-list").innerHTML = categories.map(cat => '<span class="chip on" style="cursor:default">'+esc(cat)+'</span>').join("") || '<span class="empty">カテゴリなし</span>';
+  $("cat-list").innerHTML = categories.map(cat => '<span class="chip" style="cursor:default;border-color:'+colorFor(cat)+';color:'+colorFor(cat)+'">'+esc(cat)+'</span>').join("") || '<span class="empty">カテゴリなし</span>';
 
   $("linked-only").className = "chip" + (linkedOnly ? " on" : "");
   const q = query.trim().toLowerCase();
