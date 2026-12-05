@@ -99,7 +99,7 @@
   <div class="chips" id="filter-chips"></div>
   <div class="chips"><button class="chip" id="linked-only">Muse連携済みのみ表示</button></div>
 
-  <div id="edit-bar"><span>編集モード中（タップで編集、×で削除、ドラッグで入れ替え）</span><button id="edit-done">完了</button></div>
+  <div id="edit-bar"><span>編集モード中（タップで編集、×で削除、ドラッグで入れ替え、空いてるところをタップで完了）</span></div>
   <div id="list"></div>
   <button class="add-btn" id="add-open">＋ アカウントを追加</button>
   <div id="form-slot"></div>
@@ -314,7 +314,11 @@ function renderForm(){
 }
 function enterEditMode(){ document.body.classList.add("editing"); if (navigator.vibrate) navigator.vibrate(30); }
 function exitEditMode(){ document.body.classList.remove("editing"); confirmDeleteId = null; render(); }
-$("edit-done").onclick = () => exitEditMode();
+document.addEventListener("click", e => {
+  if (!document.body.classList.contains("editing")) return;
+  if (e.target.closest("#list .card, #form-slot, #edit-bar, button, input, select, textarea, a, .chip")) return;
+  exitEditMode();
+});
 async function swapAccounts(idA, idB){
   const i = accounts.findIndex(a => String(a.id) === String(idA));
   const j = accounts.findIndex(a => String(a.id) === String(idB));
