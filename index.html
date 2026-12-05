@@ -32,6 +32,9 @@
   .a-user { color:var(--dim); font-size:14px; margin-top:2px; }
   .a-user a { color:inherit; }
   .cat-badge { display:inline-block; background:var(--pink); color:#fff; font-size:11px; font-weight:700; border-radius:6px; padding:2px 8px; margin-left:8px; vertical-align:2px; }
+  .muse-badge { display:inline-block; font-size:11px; font-weight:700; border-radius:6px; padding:2px 8px; margin-left:6px; vertical-align:2px; }
+  .muse-badge.on { background:#16a34a; color:#fff; }
+  .muse-badge.off { background:transparent; color:var(--dim); border:1px solid var(--border); }
   .a-memo { font-size:14px; white-space:pre-wrap; word-break:break-word; line-height:1.6; margin-top:8px; }
   .row-btns { display:flex; gap:8px; margin-top:10px; }
   .mini { background:none; border:1px solid var(--border); color:var(--dim); border-radius:8px; font-size:13px; padding:6px 12px; cursor:pointer; }
@@ -60,6 +63,7 @@
 
   <input class="search" id="search" type="search" placeholder="名前・ユーザ名・カテゴリ・メモで検索">
   <div class="chips" id="filter-chips"></div>
+  <div class="chips"><button class="chip" id="linked-only">Muse連携済みのみ表示</button></div>
 
   <div id="list"></div>
   <button class="add-btn" id="add-open">＋ アカウントを追加</button>
@@ -78,12 +82,20 @@ const SUPABASE_URL = "https://qhafoblkcwrfrdtcvuhh.supabase.co";
 const SUPABASE_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFoYWZvYmxrY3dyZnJkdGN2dWhoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYzNzIzOTgsImV4cCI6MjExMTk0ODM5OH0.mv5S8u1N1pfAoq_-q-yurRT7S96HhrHj4XYzJzN_NN8";
 const DEFAULT_CATEGORIES = ["モビー","にゃっコレ","もび道","潮環占い","オシポンテ"];
 const SEED_ACCOUNTS = [
-  { name:"モビー", username:"mobbyofficial", category:"モビー", memo:"公式。bio「モビー、アプリ出す／もび道／にゃっコレ／モビー診断は下のリンクから！」＋ mobby.online。フォロワー1,537、動画89件以上（2026-11-08確認）。パスワード再設定は保留中。" },
-  { name:"ゆん -モビー診断-", username:"yun_daijoubu", category:"モビー", memo:"非公式。当面の運用対象として使ってきたアカウント。フォロワー11.5K、いいね481.1K、動画53件以上、モビー診断系が中心（2026-11-09確認）。" },
-  { name:"診断小僧", username:"userxcamv9lngq", category:"モビー", memo:"非公式。フォロワー27、動画19件、モビー診断系中心（2026-11-09確認）。ログインは未実施のまま保留。" }
+  { name:"モビー", username:"mobbyofficial", category:"モビー", muse_linked:false, memo:"公式。bio「モビー、アプリ出す／もび道／にゃっコレ／モビー診断は下のリンクから！」＋ mobby.online。フォロワー1,537、動画89件以上（2026-11-08確認）。パスワード再設定は保留中。" },
+  { name:"ゆん -モビー診断-", username:"yun_daijoubu", category:"モビー", muse_linked:true, memo:"非公式。当面の運用対象として使ってきたアカウント。フォロワー11.5K、いいね481.1K、動画53件以上、モビー診断系が中心（2026-11-09確認）。" },
+  { name:"診断小僧", username:"userxcamv9lngq", category:"モビー", muse_linked:false, memo:"非公式。フォロワー27、動画19件、モビー診断系中心（2026-11-09確認）。ログインは未実施のまま保留。" }
 ];
+const CATEGORY_COLORS = { "モビー":"#fe2c55", "にゃっコレ":"#f59e0b", "もび道":"#0f766e", "潮環占い":"#7c3aed", "オシポンテ":"#2563eb" };
+const COLOR_PALETTE = ["#db2777","#ea580c","#65a30d","#0891b2","#4f46e5","#9333ea","#b45309","#0d9488"];
+function colorFor(cat){
+  if (!cat) return "#9ca3af";
+  if (CATEGORY_COLORS[cat]) return CATEGORY_COLORS[cat];
+  const idx = categories.indexOf(cat);
+  return COLOR_PALETTE[(idx >= 0 ? idx : cat.length) % COLOR_PALETTE.length];
+}
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
-let categories = [], accounts = [], filter = "", query = "", editingId = null, adding = false, confirmDeleteId = null, tablesReady = true;
+let categories = [], accounts = [], filter = "", query = "", linkedOnly = false, editingId = null, adding = false, confirmDeleteId = null, tablesReady = true;
 
 const $ = id => document.getElementById(id);
 function esc(s){ return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
@@ -131,15 +143,19 @@ function render(){
   document.querySelectorAll("#filter-chips .chip").forEach(b => b.onclick = () => { filter = b.dataset.f; render(); });
   $("cat-list").innerHTML = categories.map(cat => '<span class="chip on" style="cursor:default">'+esc(cat)+'</span>').join("") || '<span class="empty">カテゴリなし</span>';
 
+  $("linked-only").className = "chip" + (linkedOnly ? " on" : "");
   const q = query.trim().toLowerCase();
   const shown = accounts.filter(a =>
     (filter === "" || a.category === filter) &&
+    (!linkedOnly || a.muse_linked) &&
     (q === "" || [a.name, a.username, a.category, a.memo].join(" ").toLowerCase().includes(q))
   );
   $("list").innerHTML = shown.length === 0 ? '<div class="empty">該当するアカウントがありません</div>' : shown.map(a => {
     const user = String(a.username||"").replace(/^@+/,"");
-    let html = '<div class="card"><div class="a-name">'+esc(a.name);
-    if (a.category) html += '<span class="cat-badge">'+esc(a.category)+'</span>';
+    const col = colorFor(a.category);
+    let html = '<div class="card" style="border-left:6px solid '+col+';background:linear-gradient(90deg,'+col+'14, var(--surface) 55%)"><div class="a-name">'+esc(a.name);
+    if (a.category) html += '<span class="cat-badge" style="background:'+col+'">'+esc(a.category)+'</span>';
+    html += a.muse_linked ? '<span class="muse-badge on">Muse連携済み</span>' : '<span class="muse-badge off">未連携</span>';
     html += '</div><div class="a-user"><a href="https://www.tiktok.com/@'+esc(user)+'" target="_blank" rel="noopener">@'+esc(user)+'</a></div>';
     if (a.memo) html += '<div class="a-memo">'+esc(a.memo)+'</div>';
     if (confirmDeleteId === a.id) {
@@ -165,6 +181,7 @@ function renderForm(){
     + '<label>名前</label><input name="name" required maxlength="100" value="'+esc(a.name)+'">'
     + '<label>ユーザ名（@なしでも可）</label><input name="username" required maxlength="30" value="'+esc(String(a.username||"").replace(/^@+/,""))+'">'
     + '<label>カテゴリ</label><select name="category">'+opts+'</select>'
+    + '<label>Muse連携</label><select name="muse_linked"><option value="false"'+(!a.muse_linked?" selected":"")+'>未連携</option><option value="true"'+(a.muse_linked?" selected":"")+'>Muse連携済み</option></select>'
     + '<label>メモ</label><textarea name="memo" maxlength="2000">'+esc(a.memo)+'</textarea>'
     + '<button class="submit" type="submit">'+(target ? "保存する" : "追加する")+'</button>'
     + '<button class="cancel" type="button" id="f-cancel">キャンセル</button>'
@@ -173,7 +190,7 @@ function renderForm(){
   $("a-form").onsubmit = async ev => {
     ev.preventDefault();
     const fd = new FormData(ev.target);
-    const payload = { name: fd.get("name").trim(), username: String(fd.get("username")).trim().replace(/^@+/,""), category: fd.get("category") || "", memo: fd.get("memo").trim() };
+    const payload = { name: fd.get("name").trim(), username: String(fd.get("username")).trim().replace(/^@+/,""), category: fd.get("category") || "", muse_linked: fd.get("muse_linked") === "true", memo: fd.get("memo").trim() };
     if (!payload.name || !payload.username) { $("f-error").textContent = "名前とユーザ名は必須です"; return; }
     if (tablesReady) {
       const r = target ? await sb.from("tiktok_accounts").update({...payload, updated_at: new Date().toISOString()}).eq("id", target.id)
@@ -196,6 +213,7 @@ async function deleteAccount(id){
     accounts = accounts.filter(a => a.id !== id); saveLocal(); render();
   }
 }
+$("linked-only").onclick = () => { linkedOnly = !linkedOnly; render(); };
 $("add-open").onclick = () => { adding = true; editingId = null; renderForm(); };
 $("search").oninput = e => { query = e.target.value; render(); };
 $("cat-add-btn").onclick = async () => {

@@ -14,6 +14,7 @@ create table if not exists public.tiktok_accounts (
   name text not null,
   username text not null,
   category text not null default '',
+  muse_linked boolean not null default false,
   memo text not null default '',
   sort_order int not null default 0,
   created_at timestamptz not null default now(),
