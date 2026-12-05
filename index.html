@@ -183,7 +183,7 @@ function render(){
   $("list").innerHTML = shown.length === 0 ? '<div class="empty" style="grid-column:1/-1">該当するアカウントがありません</div>' : shown.map(a => {
     const user = String(a.username||"").replace(/^@+/,"");
     const col = colorFor(a.category);
-    let html = '<div class="card" data-card="'+a.id+'" style="border-top:5px solid '+col+';background:linear-gradient(180deg,'+col+'14, var(--surface) 55%)">';
+    let html = '<div class="card" data-card="'+a.id+'" style="border:2.5px solid '+col+';background:linear-gradient(180deg,'+col+'14, var(--surface) 55%)">';
     if (confirmDeleteId === a.id || String(confirmDeleteId) === String(a.id)) {
       html += '<button class="del-x confirm" data-del-yes="'+a.id+'">削除する？</button>';
     } else {
