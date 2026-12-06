@@ -58,6 +58,10 @@
   body.editing #edit-bar { display:flex; }
   #edit-bar span { flex:1; }
 
+  .a-head { display:flex; gap:10px; align-items:center; }
+  .a-avatar { width:44px; height:44px; border-radius:50%; object-fit:cover; flex:none; background:var(--border); }
+  #list .a-avatar { width:38px; height:38px; }
+  .a-head-text { min-width:0; flex:1; }
   .a-name { font-size:17px; font-weight:700; word-break:break-word; }
   .a-user { color:var(--dim); font-size:14px; margin-top:2px; }
   .a-user a { color:inherit; }
@@ -235,7 +239,7 @@ function render(){
     } else {
       html += '<button class="del-x" data-del="'+a.id+'" aria-label="削除">×</button>';
     }
-    html += '<div class="a-name">'+esc(a.name)+'</div><div class="a-user"><a href="https://www.tiktok.com/@'+esc(user)+'" target="_blank" rel="noopener">@'+esc(user)+'</a></div><div>';
+    html += '<div class="a-head"><img class="a-avatar" src="avatars/'+esc(user)+'.jpg" alt="" loading="lazy" onerror="this.remove()"><div class="a-head-text"><div class="a-name">'+esc(a.name)+'</div><div class="a-user"><a href="https://www.tiktok.com/@'+esc(user)+'" target="_blank" rel="noopener">@'+esc(user)+'</a></div></div></div><div>';
     if (a.category) html += '<span class="cat-badge" style="background:'+col+'">'+esc(a.category)+'</span>';
     html += a.muse_linked ? '<span class="muse-badge on">Muse連携済み</span>' : '<span class="muse-badge off">未連携</span>';
     html += '</div>';
