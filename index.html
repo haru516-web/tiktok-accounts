@@ -156,14 +156,14 @@ function resvInfo(a){
   const today = new Date(); today.setHours(0,0,0,0);
   const todayKey = dateKey(today), weekKey = dateKey(addDays(today, 6));
   const until = a.reserved_until ? String(a.reserved_until).slice(0,10) : "";
-  let cls, label;
-  if (!until) { cls = "none"; label = "予約 未報告"; }
-  else if (until < todayKey) { cls = "bad"; label = "予約切れ " + md(until) + "まで"; }
-  else if (until >= weekKey) { cls = "ok"; label = "1週間OK " + md(until) + "まで"; }
-  else {
-    const days = Math.round((new Date(until + "T00:00:00") - today) / 86400000) + 1;
-    cls = "warn"; label = "あと" + days + "日分 " + md(until) + "まで";
-  }
+  const maxd = a.reserved_max ? String(a.reserved_max).slice(0,10) : "";
+  const furthest = [until, maxd].filter(Boolean).sort().pop() || "";
+  let cls;
+  if (!until && !maxd) { cls = "none"; }
+  else if (!until || until < todayKey) { cls = "bad"; }
+  else if (until >= weekKey) { cls = "ok"; }
+  else { cls = "warn"; }
+  const label = furthest ? "一番先 " + md(furthest) : "一番先 未報告";
   let strip = '<div class="resv-strip">';
   for (let i = 0; i < 7; i++) {
     const d = addDays(today, i), k = dateKey(d);
@@ -330,6 +330,7 @@ function renderForm(){
     + '<label>カテゴリ</label><select name="category">'+opts+'</select>'
     + '<label>Muse連携</label><select name="muse_linked"><option value="false"'+(!a.muse_linked?" selected":"")+'>未連携</option><option value="true"'+(a.muse_linked?" selected":"")+'>Muse連携済み</option></select>'
     + '<label>投稿予約（連続して予約できている最終日）</label><input name="reserved_until" type="date" value="'+esc(a.reserved_until ? String(a.reserved_until).slice(0,10) : "")+'">'
+    + '<label>一番先に予約されている日付</label><input name="reserved_max" type="date" value="'+esc(a.reserved_max ? String(a.reserved_max).slice(0,10) : "")+'">'
     + '<label>メモ</label><textarea name="memo" maxlength="2000">'+esc(a.memo)+'</textarea>'
     + '<button class="submit" type="submit">'+(target ? "保存する" : "追加する")+'</button>'
     + '<button class="cancel" type="button" id="f-cancel">キャンセル</button>'
@@ -339,7 +340,7 @@ function renderForm(){
   $("a-form").onsubmit = async ev => {
     ev.preventDefault();
     const fd = new FormData(ev.target);
-    const payload = { name: fd.get("name").trim(), username: String(fd.get("username")).trim().replace(/^@+/,""), category: fd.get("category") || "", muse_linked: fd.get("muse_linked") === "true", reserved_until: fd.get("reserved_until") || null, memo: fd.get("memo").trim() };
+    const payload = { name: fd.get("name").trim(), username: String(fd.get("username")).trim().replace(/^@+/,""), category: fd.get("category") || "", muse_linked: fd.get("muse_linked") === "true", reserved_until: fd.get("reserved_until") || null, reserved_max: fd.get("reserved_max") || null, memo: fd.get("memo").trim() };
     if (!payload.name || !payload.username) { $("f-error").textContent = "名前とユーザ名は必須です"; return; }
     if (tablesReady) {
       const r = target ? await sb.from("tiktok_accounts").update({...payload, updated_at: new Date().toISOString()}).eq("id", target.id)
