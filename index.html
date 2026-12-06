@@ -66,6 +66,18 @@
   .muse-badge.on { background:#16a34a; color:#fff; }
   .muse-badge.off { background:transparent; color:var(--dim); border:1px solid var(--border); }
   .a-memo { font-size:14px; white-space:pre-wrap; word-break:break-word; line-height:1.6; margin-top:8px; }
+  .resv { margin-top:auto; padding-top:8px; }
+  .resv-badge { display:inline-block; font-size:11px; font-weight:700; border-radius:6px; padding:2px 8px; }
+  .resv-badge.ok { background:#16a34a; color:#fff; }
+  .resv-badge.warn { background:#eab308; color:#422006; }
+  .resv-badge.bad { background:#dc2626; color:#fff; }
+  .resv-badge.none { background:transparent; color:var(--dim); border:1px solid var(--border); }
+  .resv-strip { display:flex; gap:3px; margin-top:6px; }
+  .resv-day { flex:1; text-align:center; font-size:9px; line-height:1.25; color:var(--dim); border:1px solid var(--border); border-radius:5px; padding:2px 0 3px; }
+  .resv-day .d { display:block; font-size:10px; font-weight:700; }
+  .resv-day.on { border-color:#16a34a; color:#16a34a; }
+  .resv-day.off { border-color:#dc2626; color:#dc2626; opacity:.75; }
+  #list .a-memo { -webkit-line-clamp:3; }
   .row-btns { display:flex; gap:8px; margin-top:10px; }
   .mini { background:none; border:1px solid var(--border); color:var(--dim); border-radius:8px; font-size:13px; padding:6px 12px; cursor:pointer; }
   .mini.danger { color:var(--danger); }
@@ -137,6 +149,30 @@ let categories = [], accounts = [], filter = "", query = "", linkedOnly = false,
 
 const $ = id => document.getElementById(id);
 function esc(s){ return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function dateKey(d){ return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0"); }
+function addDays(d, n){ const x = new Date(d); x.setDate(x.getDate()+n); return x; }
+function md(key){ const p = String(key).split("-"); return p.length === 3 ? (+p[1]) + "/" + (+p[2]) : key; }
+function resvInfo(a){
+  const today = new Date(); today.setHours(0,0,0,0);
+  const todayKey = dateKey(today), weekKey = dateKey(addDays(today, 6));
+  const until = a.reserved_until ? String(a.reserved_until).slice(0,10) : "";
+  let cls, label;
+  if (!until) { cls = "none"; label = "予約 未報告"; }
+  else if (until < todayKey) { cls = "bad"; label = "予約切れ " + md(until) + "まで"; }
+  else if (until >= weekKey) { cls = "ok"; label = "1週間OK " + md(until) + "まで"; }
+  else {
+    const days = Math.round((new Date(until + "T00:00:00") - today) / 86400000) + 1;
+    cls = "warn"; label = "あと" + days + "日分 " + md(until) + "まで";
+  }
+  let strip = '<div class="resv-strip">';
+  for (let i = 0; i < 7; i++) {
+    const d = addDays(today, i), k = dateKey(d);
+    const on = until && k <= until;
+    strip += '<span class="resv-day ' + (on ? "on" : "off") + '">' + md(k) + '<span class="d">' + (on ? "●" : "○") + '</span></span>';
+  }
+  strip += '</div>';
+  return { cls, label, strip, ok: cls === "ok" };
+}
 function setSync(cls, text){ $("sync").className = "sync " + cls; $("sync-text").textContent = text; }
 
 async function load(){
@@ -174,7 +210,8 @@ async function load(){
 function saveLocal(){ localStorage.setItem("ttCats", JSON.stringify(categories)); localStorage.setItem("ttAccounts", JSON.stringify(accounts)); }
 
 function render(){
-  $("summary").textContent = "アカウント " + accounts.length + "件 ／ カテゴリ " + categories.length + "件";
+  const okCount = accounts.filter(a => resvInfo(a).ok).length;
+  $("summary").textContent = "アカウント " + accounts.length + "件 ／ カテゴリ " + categories.length + "件 ／ 向こう1週間の予約OK " + okCount + "件";
   const dot = cat => '<span style="display:inline-block;width:8px;height:8px;border-radius:99px;background:'+colorFor(cat)+';margin-right:6px;vertical-align:0"></span>';
   const chips = ['<button class="chip'+(filter===""?' on':'')+'" data-f="">すべて</button>']
     .concat(categories.map(cat => '<button class="chip'+(filter===cat?' on':'')+'" data-f="'+esc(cat)+'">'+dot(cat)+esc(cat)+'</button>'));
@@ -203,6 +240,8 @@ function render(){
     html += a.muse_linked ? '<span class="muse-badge on">Muse連携済み</span>' : '<span class="muse-badge off">未連携</span>';
     html += '</div>';
     if (a.memo) html += '<div class="a-memo">'+esc(a.memo)+'</div>';
+    const ri = resvInfo(a);
+    html += '<div class="resv"><span class="resv-badge ' + ri.cls + '">' + esc(ri.label) + '</span>' + ri.strip + '</div>';
     return html + '</div>';
   }).join("");
   document.querySelectorAll("[data-del]").forEach(b => b.onclick = ev => { ev.stopPropagation(); confirmDeleteId = isNaN(+b.dataset.del) ? b.dataset.del : +b.dataset.del; render(); });
@@ -290,6 +329,7 @@ function renderForm(){
     + '<label>ユーザ名（@なしでも可）</label><input name="username" required maxlength="30" value="'+esc(String(a.username||"").replace(/^@+/,""))+'">'
     + '<label>カテゴリ</label><select name="category">'+opts+'</select>'
     + '<label>Muse連携</label><select name="muse_linked"><option value="false"'+(!a.muse_linked?" selected":"")+'>未連携</option><option value="true"'+(a.muse_linked?" selected":"")+'>Muse連携済み</option></select>'
+    + '<label>投稿予約（連続して予約できている最終日）</label><input name="reserved_until" type="date" value="'+esc(a.reserved_until ? String(a.reserved_until).slice(0,10) : "")+'">'
     + '<label>メモ</label><textarea name="memo" maxlength="2000">'+esc(a.memo)+'</textarea>'
     + '<button class="submit" type="submit">'+(target ? "保存する" : "追加する")+'</button>'
     + '<button class="cancel" type="button" id="f-cancel">キャンセル</button>'
@@ -299,7 +339,7 @@ function renderForm(){
   $("a-form").onsubmit = async ev => {
     ev.preventDefault();
     const fd = new FormData(ev.target);
-    const payload = { name: fd.get("name").trim(), username: String(fd.get("username")).trim().replace(/^@+/,""), category: fd.get("category") || "", muse_linked: fd.get("muse_linked") === "true", memo: fd.get("memo").trim() };
+    const payload = { name: fd.get("name").trim(), username: String(fd.get("username")).trim().replace(/^@+/,""), category: fd.get("category") || "", muse_linked: fd.get("muse_linked") === "true", reserved_until: fd.get("reserved_until") || null, memo: fd.get("memo").trim() };
     if (!payload.name || !payload.username) { $("f-error").textContent = "名前とユーザ名は必須です"; return; }
     if (tablesReady) {
       const r = target ? await sb.from("tiktok_accounts").update({...payload, updated_at: new Date().toISOString()}).eq("id", target.id)
