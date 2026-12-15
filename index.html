@@ -207,7 +207,7 @@ function resvInfo(a){
   let strip = '<div class="resv-strip">';
   for (let i = 0; i < 7; i++) {
     const k = dateKey(addDays(today, i)), n = week[i];
-    const sym = n >= 2 ? "●" : (n === 1 ? "△" : "○");
+    const sym = n >= 2 ? "●" : (n === 1 ? "△" : "✕");
     const c = n >= 2 ? "on" : (n === 1 ? "mid" : "off");
     strip += '<span class="resv-day ' + c + '">' + md(k) + '<span class="d">' + sym + '</span></span>';
   }
@@ -371,7 +371,7 @@ function renderForm(){
   for (let i = 0; i < 14; i++) {
     const k = dateKey(addDays(today, i)), n = formCounts[k] || 0;
     cntHtml += '<div class="cnt-row"><span class="cnt-date">' + md(k) + (i === 0 ? ' 今日' : '') + '</span><span class="cnt-btns">'
-      + [0,1,2].map(v => '<button type="button" class="cnt-btn' + (n === v ? ' on' : '') + '" data-day="' + k + '" data-n="' + v + '">' + (v === 2 ? '● 2投稿' : (v === 1 ? '△ 1投稿' : '○ 0')) + '</button>').join("")
+      + [0,1,2].map(v => '<button type="button" class="cnt-btn' + (n === v ? ' on' : '') + '" data-day="' + k + '" data-n="' + v + '">' + (v === 2 ? '● 2投稿' : (v === 1 ? '△ 1投稿' : '✕ 0')) + '</button>').join("")
       + '</span></div>';
   }
   cntHtml += '</div>';
